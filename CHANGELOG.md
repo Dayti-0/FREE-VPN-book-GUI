@@ -35,6 +35,10 @@ Réécriture complète après un audit : plus rien ne fonctionnait depuis la ref
   pouvant exécuter des commandes sont retirées), connexion pilotée par l'interface de gestion
   d'OpenVPN (identifiants jamais écrits sur le disque, suivi d'état en temps réel, reconnexion
   automatique, arrêt propre qui restaure les routes), demande d'élévation UAC si nécessaire.
+- Compatible OpenVPN 2.6 et 2.7 : les commandes de gestion partent une par une, car OpenVPN 2.7
+  sous Windows perd les commandes reçues d'un coup (problème trouvé par le test de connexion réelle
+  sous Windows de la CI).
+- Après la fenêtre UAC, l'instance relancée en administrateur se connecte d'elle-même au serveur choisi.
 - Rattachement à une connexion OpenVPN restée active après la fermeture de l'application.
 - Détection d'une connexion PPTP déjà active au démarrage.
 - Choix du meilleur serveur selon la latence **et** la charge publiée par VPNBook.
