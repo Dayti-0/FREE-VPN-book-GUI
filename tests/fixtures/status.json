@@ -1,0 +1,14 @@
+{
+  "generatedAt": 1795647997,
+  "reportIntervalMinutes": 5,
+  "totals": {"servers": 7, "reporting": 5},
+  "servers": [
+    {"id": "pl140", "name": "Poland Server 2", "hostname": "pl140.vpnbook.com", "country": "PL", "countryName": "Poland", "kind": "vpn", "protocols": ["Outline", "PPTP"], "status": "online", "reporting": true, "stale": false, "lastReport": 1795647826, "load": 0.26, "level": "low", "activity": [[1795561200, 0.45]]},
+    {"id": "uk68", "name": "UK Server 2", "hostname": "uk68.vpnbook.com", "country": "GB", "countryName": "United Kingdom", "kind": "vpn", "protocols": ["WireGuard", "OpenVPN"], "status": "online", "reporting": true, "stale": false, "lastReport": 1795647945, "load": 0.48, "level": "moderate"},
+    {"id": "de20", "name": "Germany Server 1", "hostname": "de20.vpnbook.com", "country": "DE", "countryName": "Germany", "kind": "vpn", "protocols": ["WireGuard", "OpenVPN"], "status": "online", "reporting": true, "stale": false, "lastReport": 1795647838, "load": 0.9, "level": "veryHigh"},
+    {"id": "fr200", "name": "France Server 1", "hostname": "fr200.vpnbook.com", "country": "FR", "countryName": "France", "kind": "vpn", "protocols": ["WireGuard", "OpenVPN"], "status": "online", "reporting": true, "stale": true, "lastReport": 1795565084, "load": 0, "level": "unknown"},
+    {"id": "ca225", "name": "Canada Server 3", "hostname": "ca225.vpnbook.com", "country": "CA", "countryName": "Canada", "kind": "vpn", "protocols": ["Outline", "PPTP"], "status": "offline", "reporting": false, "stale": false, "lastReport": null, "load": 0, "level": "unknown"},
+    {"id": "evil", "name": "Injection", "hostname": "x'; Remove-Item C:\\ -Recurse; '", "country": "XX", "kind": "vpn", "protocols": ["PPTP"], "status": "online"},
+    {"id": "uk-proxy", "name": "UK Proxy", "hostname": "ukproxy.vpnbook.net", "country": "GB", "countryName": "United Kingdom", "kind": "proxy", "protocols": ["Web proxy"], "status": "online", "reporting": true, "stale": false, "lastReport": 1795647901, "load": 0.76, "level": "high"}
+  ]
+}

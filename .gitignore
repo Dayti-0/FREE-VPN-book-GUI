@@ -1,10 +1,18 @@
 # Python
 __pycache__/
 *.py[cod]
-*.pyo
+.venv/
+venv/
+*.egg-info/
 
-# Logs
-vpn_logs.txt
+# Outils
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.spec
 
-# Password file
+# Fichiers créés par l'ancienne version (v1) dans le dossier de l'application
+mdp.json
 mdp_vpnbook.json
+vpn_logs.txt

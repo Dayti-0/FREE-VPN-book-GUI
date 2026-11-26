@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vpnbook-gui"
+dynamic = ["version"]
+description = "Client graphique pour les VPN gratuits VPNBook (OpenVPN et PPTP)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "customtkinter>=5.2.2",
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.gui-scripts]
+vpnbook-gui = "vpnbook_gui.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "vpnbook_gui.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["vpnbook_gui*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-m 'not integration'"
+markers = ["integration: tests avec le vrai binaire OpenVPN (Linux, root)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE", "RUF100"]
+ignore = ["B023"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["vpnbook_gui"]
