@@ -24,22 +24,31 @@ _PING_TIME_RE = re.compile(
 )
 
 
-def tcp_latency(host: str, port: int, timeout: float = 2.0) -> float | None:
-    """Durée (ms) d'établissement d'une connexion TCP, ou None si injoignable."""
+def _tcp_probe(host: str, port: int, timeout: float) -> tuple[float | None, bool]:
+    """(latence en ms ou None, connexion activement refusée ?)."""
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError:
-        return None
+        return None, False
+    refused = False
     for family, socktype, proto, _canon, address in infos:
         with socket.socket(family, socktype, proto) as sock:
             sock.settimeout(timeout)
             start = time.perf_counter()
             try:
                 sock.connect(address)
+            except ConnectionRefusedError:
+                refused = True
+                continue
             except OSError:
                 continue
-            return (time.perf_counter() - start) * 1000
-    return None
+            return (time.perf_counter() - start) * 1000, False
+    return None, refused
+
+
+def tcp_latency(host: str, port: int, timeout: float = 2.0) -> float | None:
+    """Durée (ms) d'établissement d'une connexion TCP, ou None si injoignable."""
+    return _tcp_probe(host, port, timeout)[0]
 
 
 def parse_ping_output(output: str) -> float | None:
@@ -69,11 +78,21 @@ def ping_latency(host: str, timeout: float = 2.0) -> float | None:
 
 
 def measure_latency(host: str, ports: Iterable[int] = (443,), timeout: float = 2.0) -> float | None:
-    """Latence vers un serveur : TCP sur les ports indiqués, puis ICMP."""
+    """Latence vers un serveur : TCP sur les ports indiqués, puis ICMP.
+
+    Si tous les ports refusent la connexion, le serveur répond mais son service
+    VPN est arrêté : on retourne None sans essayer ``ping`` (qui le ferait
+    paraître joignable).
+    """
+    ports = tuple(ports)
+    refusals = 0
     for port in ports:
-        latency = tcp_latency(host, port, timeout)
+        latency, refused = _tcp_probe(host, port, timeout)
         if latency is not None:
             return latency
+        refusals += refused
+    if ports and refusals == len(ports):
+        return None
     return ping_latency(host, timeout)
 
 

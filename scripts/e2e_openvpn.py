@@ -30,7 +30,7 @@ def main() -> int:
     print(f"{len(servers.servers)} serveurs ({servers.source}), mot de passe du {credentials.updated or '?'}")
     candidates = sorted(
         (s for s in servers.for_protocol(PROTO_OPENVPN) if s.online),
-        key=lambda s: s.load if s.load is not None else 0.6,
+        key=lambda s: (s.stale, s.load if s.load is not None else 0.6),
     )
     backend = OpenVPNBackend(connect_timeout=60)
     reason = backend.unavailable_reason()

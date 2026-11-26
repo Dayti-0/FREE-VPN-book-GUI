@@ -33,7 +33,10 @@ def server_score(server: Server, latency_ms: float | None) -> float:
 
 def pick_best_server(servers: Iterable[Server], latencies: Mapping[str, float | None]) -> Server | None:
     """Meilleur serveur parmi ``servers`` d'après les latences mesurées et la charge."""
-    candidates = [s for s in servers if s.online] or list(servers)
+    servers = list(servers)
+    candidates = ([s for s in servers if s.online and not s.stale]
+                  or [s for s in servers if s.online]
+                  or servers)
     if not candidates:
         return None
     best = min(candidates, key=lambda s: server_score(s, latencies.get(s.hostname)))
@@ -50,6 +53,8 @@ def format_server_label(server: Server, latency_ms: float | None) -> str:
         parts.append(f"{latency_ms:.0f} ms")
     if server.load_label:
         parts.append(server.load_label)
+    if server.stale:
+        parts.append("sans rapport récent")
     if not server.online:
         parts.append("hors ligne")
     return " · ".join(parts)

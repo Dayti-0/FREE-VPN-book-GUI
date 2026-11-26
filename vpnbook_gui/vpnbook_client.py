@@ -205,8 +205,9 @@ def parse_status(data: object) -> list[Server]:
         protocols = tuple(p for p in item.get("protocols") or () if isinstance(p, str))
         level = item.get("level") if isinstance(item.get("level"), str) else None
         load = item.get("load")
-        stale = bool(item.get("stale")) or item.get("reporting") is False
-        if isinstance(load, bool) or not isinstance(load, (int, float)) or stale or level == "unknown":
+        stale = bool(item.get("stale"))
+        unknown = stale or item.get("reporting") is False or level == "unknown"
+        if isinstance(load, bool) or not isinstance(load, (int, float)) or unknown:
             load, level = None, None  # charge inconnue (serveur qui ne remonte plus de mesures)
         servers.append(
             Server(
@@ -219,6 +220,7 @@ def parse_status(data: object) -> list[Server]:
                 online=item.get("status", "online") == "online",
                 load=float(load) if load is not None else None,
                 level=level,
+                stale=stale,
             )
         )
     return servers

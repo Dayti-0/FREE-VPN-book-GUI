@@ -38,6 +38,9 @@ class Server:
     online: bool = True
     load: float | None = None  # charge relative entre 0 et 1, si connue
     level: str | None = None  # low / moderate / high / veryHigh / unknown
+    # Le serveur ne remonte plus de mesures au site (« No recent report ») :
+    # constaté en novembre 2026, ces serveurs refusaient les connexions OpenVPN.
+    stale: bool = False
 
     def supports(self, protocol: str) -> bool:
         return protocol.lower() in (p.lower() for p in self.protocols)

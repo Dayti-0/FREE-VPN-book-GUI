@@ -41,7 +41,10 @@ Réécriture complète après un audit : plus rien ne fonctionnait depuis la ref
 - Après la fenêtre UAC, l'instance relancée en administrateur se connecte d'elle-même au serveur choisi.
 - Rattachement à une connexion OpenVPN restée active après la fermeture de l'application.
 - Détection d'une connexion PPTP déjà active au démarrage.
-- Choix du meilleur serveur selon la latence **et** la charge publiée par VPNBook.
+- Choix du meilleur serveur selon la latence **et** la charge publiée par VPNBook. Les serveurs
+  « sans rapport récent » sur le site (constatés hors service : ils refusaient les connexions)
+  sont signalés dans la liste et passent en dernier ; une connexion refusée n'est plus masquée
+  par le repli sur `ping`.
 - Annulation d'une connexion en cours, déconnexion propre avant de quitter.
 - Messages d'erreur RAS (691, 619, 800, 807, 868…) et OpenVPN expliqués en français.
 - Journal horodaté et coloré : copier, enregistrer sous…, effacer.

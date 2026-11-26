@@ -44,7 +44,7 @@ def test_tcp_latency_unresolvable_host():
 
 
 def test_measure_latency_falls_back_to_ping(monkeypatch):
-    monkeypatch.setattr(latency, "tcp_latency", lambda host, port, timeout: None)
+    monkeypatch.setattr(latency, "_tcp_probe", lambda host, port, timeout: (None, False))
     monkeypatch.setattr(latency, "ping_latency", lambda host, timeout: 42.0)
     assert latency.measure_latency("fr200.vpnbook.com", (443, 80)) == 42.0
 
@@ -54,9 +54,9 @@ def test_measure_latency_uses_first_reachable_port(monkeypatch):
 
     def fake_tcp(host, port, timeout):
         calls.append(port)
-        return 15.0 if port == 80 else None
+        return (15.0, False) if port == 80 else (None, False)
 
-    monkeypatch.setattr(latency, "tcp_latency", fake_tcp)
+    monkeypatch.setattr(latency, "_tcp_probe", fake_tcp)
     monkeypatch.setattr(latency, "ping_latency", lambda host, timeout: pytest.fail("ping inutile"))
     assert latency.measure_latency("fr200.vpnbook.com", (443, 80)) == 15.0
     assert calls == [443, 80]
@@ -75,3 +75,15 @@ def test_measure_many_runs_in_parallel():
     assert result == {"a.vpnbook.com": 10.0, "down.vpnbook.com": None}
     assert seen["down.vpnbook.com"] == (1723,)
     assert latency.measure_many([]) == {}
+
+
+def test_refused_ports_skip_ping(monkeypatch):
+    monkeypatch.setattr(latency, "_tcp_probe", lambda host, port, timeout: (None, True))
+    monkeypatch.setattr(latency, "ping_latency", lambda host, timeout: pytest.fail("ping ne doit pas masquer le refus"))
+    assert latency.measure_latency("fr200.vpnbook.com", (443, 80)) is None
+
+
+def test_filtered_ports_fall_back_to_ping(monkeypatch):
+    monkeypatch.setattr(latency, "_tcp_probe", lambda host, port, timeout: (None, port == 443))
+    monkeypatch.setattr(latency, "ping_latency", lambda host, timeout: 33.0)
+    assert latency.measure_latency("fr200.vpnbook.com", (443, 80)) == 33.0

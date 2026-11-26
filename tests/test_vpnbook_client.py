@@ -110,6 +110,8 @@ def test_parse_status_stale_and_offline_servers():
     servers = {s.id: s for s in vc.parse_status(load_status())}
     assert servers["fr200"].load is None  # serveur qui ne remonte plus de mesures
     assert servers["fr200"].level is None
+    assert servers["fr200"].stale is True
+    assert servers["ca225"].stale is False  # jamais de rapport : inconnu, pas « en panne »
     assert servers["ca225"].online is False
 
 
