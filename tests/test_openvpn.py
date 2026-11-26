@@ -234,3 +234,15 @@ def test_real_openvpn_against_local_server(tmp_path):
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_failing_log_callback_does_not_break_monitoring(tmp_path):
+    backend = make_backend(tmp_path)
+
+    def broken_log(message):
+        if message.startswith("[openvpn]"):
+            raise UnicodeEncodeError("cp1252", message, 0, 1, "console non UTF-8")
+
+    backend.connect(SERVER, GOOD, split_tunneling=False, log=broken_log, config_text=profile())
+    assert backend.is_connected()
+    assert backend.disconnect(lambda m: None)

@@ -29,7 +29,7 @@ include = ["vpnbook_gui*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-m 'not integration'"
+addopts = "-ra -m 'not integration'"
 markers = ["integration: tests avec le vrai binaire OpenVPN (Linux, root)"]
 
 [tool.ruff]

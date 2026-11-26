@@ -47,3 +47,10 @@ def test_default_path_is_in_user_data_dir(isolated_user_dir):
     Settings(server_id="fr231").save()
     assert (isolated_user_dir / "settings.json").exists()
     assert Settings.load().server_id == "fr231"
+
+
+def test_without_option_strips_connect_argument():
+    from vpnbook_gui.system import _without_option
+
+    assert _without_option(["--debug", "--connect", "fr200", "--x"], "--connect") == ["--debug", "--x"]
+    assert _without_option(["--connect=fr200"], "--connect") == []

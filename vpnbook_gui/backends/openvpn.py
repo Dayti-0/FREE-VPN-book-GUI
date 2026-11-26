@@ -16,7 +16,9 @@ rattacher à une connexion restée active après sa fermeture.
 from __future__ import annotations
 
 import json
+import logging
 import os
+import queue
 import re
 import secrets
 import shutil
@@ -166,7 +168,15 @@ def _free_port() -> int:
 
 
 class ManagementClient:
-    """Client minimal de l'interface de gestion d'OpenVPN (protocole texte ligne à ligne)."""
+    """Client de l'interface de gestion d'OpenVPN (protocole texte ligne à ligne).
+
+    Les commandes partent une par une : la suivante n'est envoyée qu'après la
+    réponse (« SUCCESS: », « ERROR: » ou « END ») de la précédente, comme le fait
+    OpenVPN GUI. OpenVPN 2.7 sous Windows traite mal plusieurs commandes reçues
+    d'un coup (la première est exécutée deux fois, la seconde perdue).
+    """
+
+    RESPONSE_TIMEOUT = 10.0
 
     def __init__(self, sock: socket.socket, pending: bytes, on_line: Callable[[str], None],
                  on_close: Callable[[], None]) -> None:
@@ -174,13 +184,16 @@ class ManagementClient:
         self._pending = pending
         self._on_line = on_line
         self._on_close = on_close
-        self._send_lock = threading.Lock()
+        self._commands: queue.Queue[str | None] = queue.Queue()
+        self._responses: queue.Queue[str] = queue.Queue()
         self.closed = threading.Event()
-        self._thread = threading.Thread(target=self._reader, name="openvpn-management", daemon=True)
+        self._reader_thread = threading.Thread(target=self._reader, name="openvpn-management", daemon=True)
+        self._writer_thread = threading.Thread(target=self._writer, name="openvpn-management-cmd", daemon=True)
 
     @classmethod
     def open(cls, port: int, password: str, on_line: Callable[[str], None], on_close: Callable[[], None],
              timeout: float = 5.0) -> ManagementClient:
+        """Connexion et authentification. Appeler ensuite :meth:`start`."""
         sock = socket.create_connection((MANAGEMENT_HOST, port), timeout=timeout)
         try:
             buffer = b""
@@ -203,17 +216,29 @@ class ManagementClient:
         except BaseException:
             sock.close()
             raise
-        client = cls(sock, buffer, on_line, on_close)
-        client._thread.start()
-        return client
+        return cls(sock, buffer, on_line, on_close)
+
+    def start(self) -> None:
+        """Démarre la lecture des messages et l'envoi des commandes."""
+        self._reader_thread.start()
+        self._writer_thread.start()
+
+    def _dispatch(self, line: str) -> None:
+        try:
+            self._on_line(line)
+        except Exception:
+            logging.getLogger(__name__).debug("Ligne de gestion non traitée", exc_info=True)
 
     def _reader(self) -> None:
         buffer = self._pending
         try:
             while True:
                 while b"\n" in buffer:
-                    line, buffer = buffer.split(b"\n", 1)
-                    self._on_line(line.decode("utf-8", "replace").rstrip("\r"))
+                    raw, buffer = buffer.split(b"\n", 1)
+                    line = raw.decode("utf-8", "replace").rstrip("\r")
+                    if line.startswith(("SUCCESS:", "ERROR:")) or line == "END":
+                        self._responses.put(line)
+                    self._dispatch(line)
                 chunk = self._sock.recv(4096)
                 if not chunk:
                     break
@@ -222,13 +247,33 @@ class ManagementClient:
             pass
         finally:
             self.closed.set()
+            self._commands.put(None)  # réveille le thread d'envoi
             self._on_close()
 
+    def _writer(self) -> None:
+        while not self.closed.is_set():
+            command = self._commands.get()
+            if command is None or self.closed.is_set():
+                break
+            while not self._responses.empty():  # réponses orphelines : ne pas les attribuer à cette commande
+                self._responses.get_nowait()
+            try:
+                self._sock.sendall(command.encode("utf-8") + b"\n")
+            except OSError:
+                break
+            try:
+                self._responses.get(timeout=self.RESPONSE_TIMEOUT)
+            except queue.Empty:
+                logging.getLogger(__name__).debug("Pas de réponse d'OpenVPN à %r", command.split()[0])
+
     def send(self, command: str) -> None:
-        with self._send_lock:
-            self._sock.sendall(command.encode("utf-8") + b"\n")
+        """Met une commande en file d'attente (non bloquant, utilisable depuis tout thread)."""
+        if not self.closed.is_set():
+            self._commands.put(command)
 
     def close(self) -> None:
+        self.closed.set()
+        self._commands.put(None)
         try:
             self._sock.shutdown(socket.SHUT_RDWR)
         except OSError:
@@ -510,9 +555,13 @@ class OpenVPNBackend(VPNBackend):
 
         try:
             try:
-                self._mgmt = self._open_management(proc, port, password)
+                client = self._open_management(proc, port, password)
             finally:
                 self._remove(password_path)  # OpenVPN l'a lu au démarrage
+            # _mgmt doit être en place avant la lecture des messages (sinon la réponse
+            # au « >HOLD: » envoyé dès la connexion serait perdue)
+            self._mgmt = client
+            client.start()
             self._send("state on")
             self._send("log on")
             self._release_hold()
@@ -656,12 +705,14 @@ class OpenVPNBackend(VPNBackend):
             self._failure = None
             self._state = "CONNECTING"
         try:
-            self._mgmt = ManagementClient.open(port, password, self._handle_line, self._on_management_closed,
-                                               timeout=2.0)
+            client = ManagementClient.open(port, password, self._handle_line, self._on_management_closed,
+                                           timeout=2.0)
         except (OSError, PermissionError):
             self._state = "DISCONNECTED"
             self._clear_session()
             return False
+        self._mgmt = client
+        client.start()
         self.session = data
         self._send("state on")
         self._send("log on")

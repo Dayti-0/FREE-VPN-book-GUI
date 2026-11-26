@@ -146,3 +146,28 @@ def test_best_server_preselected_until_user_choice(window):
     window._on_latencies({"fr200.vpnbook.com": 95.0, "de20.vpnbook.com": 15.0})
     assert window._selected_server().id == "fr200"  # le choix de l'utilisateur est conservé
     assert window.settings.server_id == "fr200"
+
+
+def test_autoconnect_waits_for_servers_and_password(window, monkeypatch):
+    calls = []
+    monkeypatch.setattr(window, "_on_connect_clicked", lambda server=None: calls.append(server.id))
+    window._autoconnect_id = "de20"
+    window._credentials_checked = False
+    window._maybe_autoconnect()
+    assert calls == []  # mot de passe pas encore vérifié
+    window._apply_credentials(Credentials("vpnbook", "pw", "Nov 18, 2026"))
+    assert calls == ["de20"]
+    assert window.protocol_var.get() == "OpenVPN"
+    assert window._selected_server().id == "de20"
+    window._maybe_autoconnect()
+    assert calls == ["de20"]  # une seule fois
+
+
+def test_autoconnect_unknown_server_is_ignored(window, monkeypatch):
+    calls = []
+    monkeypatch.setattr(window, "_on_connect_clicked", lambda server=None: calls.append(server))
+    window._autoconnect_id = "pl134"  # serveur PPTP uniquement
+    window._credentials_checked = True
+    window._maybe_autoconnect()
+    assert calls == []
+    assert "introuvable" in window.log_box.get("1.0", "end")

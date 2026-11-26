@@ -21,6 +21,10 @@ from vpnbook_gui.vpnbook_client import fetch_credentials, fetch_servers
 
 
 def main() -> int:
+    # La console Windows de la CI n'est pas en UTF-8 : on évite les erreurs d'encodage
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     servers = fetch_servers()
     credentials = fetch_credentials()
     print(f"{len(servers.servers)} serveurs ({servers.source}), mot de passe du {credentials.updated or '?'}")

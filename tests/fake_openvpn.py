@@ -66,29 +66,19 @@ def serve(client, password, mode):
     send(">INFO:OpenVPN Management Interface Version 5 -- type 'help' for more info")
     if not getattr(serve, "started", False):
         send(">HOLD:Waiting for hold release:0")
-    current = getattr(serve, "current", "CONNECTING")
-    username = None
-    connected_at = None
-    while True:
-        if mode == "drop" and connected_at and time.time() - connected_at > 1:
-            state("EXITING", "connection-reset")
-            return True
-        ready, _, _ = select.select([client], [], [], 0.2)
-        if not ready:
-            continue
-        line = stream.readline()
-        if not line:
-            return False  # client parti : on reste « connecté » en attendant un rattachement
-        command = line.decode().strip()
+    ctx = {"current": getattr(serve, "current", "CONNECTING"), "username": None, "connected_at": None}
+
+    def handle(command):
+        """Traite une commande ; retourne True/False pour terminer la session, None sinon."""
         if command in ("state on", "log on", "hold off"):
             send(f"SUCCESS: {command}")
         elif command == "state":
-            send(f"{int(time.time())},{current},SUCCESS,10.8.0.2,1.2.3.4,443,,,")
+            send(f"{int(time.time())},{ctx['current']},SUCCESS,10.8.0.2,1.2.3.4,443,,,")
             send("END")
         elif command == "hold release":
             send("SUCCESS: hold release succeeded")
             if getattr(serve, "started", False):
-                continue  # comme le vrai OpenVPN : un second « hold release » ne relance rien
+                return None  # comme le vrai OpenVPN : un second « hold release » ne relance rien
             serve.started = True
             if mode == "unreachable":
                 for _ in range(3):
@@ -99,19 +89,19 @@ def serve(client, password, mode):
                 state("TCP_CONNECT")
                 send(">PASSWORD:Need 'Auth' username/password")
         elif command.startswith("username "):
-            username = command.split(" ", 2)[2].strip('"')
+            ctx["username"] = command.split(" ", 2)[2].strip('"')
             send("SUCCESS: 'Auth' username entered, but not yet verified")
         elif command.startswith("password "):
             secret = command.split(" ", 2)[2].strip('"')
             send("SUCCESS: 'Auth' password entered, but not yet verified")
-            if username == "vpnbook" and secret == EXPECTED_PASSWORD:
+            if ctx["username"] == "vpnbook" and secret == EXPECTED_PASSWORD:
                 state("AUTH")
                 state("GET_CONFIG")
                 state("ASSIGN_IP", "", "10.8.0.2")
                 send(f">LOG:{int(time.time())},I,Initialization Sequence Completed")
                 state("CONNECTED", "SUCCESS", "10.8.0.2")
-                serve.current = current = "CONNECTED"
-                connected_at = time.time()
+                serve.current = ctx["current"] = "CONNECTED"
+                ctx["connected_at"] = time.time()
             else:
                 send(f">LOG:{int(time.time())},I,AUTH: Received control message: AUTH_FAILED")
                 send(">PASSWORD:Verification Failed: 'Auth'")
@@ -123,6 +113,30 @@ def serve(client, password, mode):
             return True
         else:
             send(f"ERROR: unknown command [{command}]")
+        return None
+
+    pending = b""
+    while True:
+        if mode == "drop" and ctx["connected_at"] and time.time() - ctx["connected_at"] > 1:
+            state("EXITING", "connection-reset")
+            return True
+        ready, _, _ = select.select([client], [], [], 0.2)
+        if not ready:
+            continue
+        chunk = client.recv(4096)
+        if not chunk:
+            return False  # client parti : on reste « connecté » en attendant un rattachement
+        pending += chunk
+        *lines, pending = pending.split(b"\n")
+        commands = [line.decode().strip() for line in lines if line.strip()]
+        if len(commands) > 1:
+            # Comportement observé avec OpenVPN 2.7 sous Windows : plusieurs commandes
+            # reçues d'un coup -> la première est exécutée deux fois, les autres perdues.
+            commands = [commands[0], commands[0]]
+        for command in commands:
+            result = handle(command)
+            if result is not None:
+                return result
 
 
 if __name__ == "__main__":

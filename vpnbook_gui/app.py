@@ -81,7 +81,7 @@ class App(ctk.CTk):
     """Fenêtre principale de VPNBook GUI."""
 
     def __init__(self, settings: Settings | None = None, *, autostart: bool = True,
-                 backends: dict[str, VPNBackend] | None = None) -> None:
+                 backends: dict[str, VPNBackend] | None = None, autoconnect: str = "") -> None:
         self.settings = settings or Settings.load()
         ctk.set_appearance_mode(self.settings.appearance)
         ctk.set_default_color_theme("blue")
@@ -105,6 +105,9 @@ class App(ctk.CTk):
         # Tant que l'utilisateur n'a pas choisi de serveur, on présélectionne le meilleur
         self._user_picked_server = bool(self.settings.server_id)
         self._pending_active_id = ""
+        # Connexion OpenVPN à lancer dès que possible (instance relancée en administrateur)
+        self._autoconnect_id = autoconnect
+        self._credentials_checked = False
         #: (protocole, serveur) de la connexion active, ou None
         self.active: tuple[str, Server | None] | None = None
 
@@ -438,6 +441,7 @@ class App(ctk.CTk):
             self.active = (self.active[0], server_list.by_id(self._pending_active_id))
             self._pending_active_id = ""
         self._populate_server_menu()
+        self._maybe_autoconnect()
         self.server_info.configure(text="Mesure des latences…")
         hosts = [(s.hostname, latency_ports(s)) for s in server_list.servers]
         self.run_background(latency.measure_many, hosts, on_done=self._on_latencies,
@@ -557,9 +561,13 @@ class App(ctk.CTk):
         self.settings.cached_password = creds.password
         self.settings.cached_password_updated = creds.updated
         self._save_settings()
+        self._credentials_checked = True
+        self._maybe_autoconnect()
 
     def _on_credentials_error(self, exc: BaseException) -> None:
         self.fetch_button.configure(state="normal")
+        self._credentials_checked = True
+        self.after_idle(self._maybe_autoconnect)
         self.log(f"Impossible de récupérer le mot de passe : {exc}", "error")
         if self.password_entry.get().strip():
             self.password_info.configure(text="Site injoignable : dernier mot de passe connu utilisé "
@@ -570,7 +578,26 @@ class App(ctk.CTk):
     # ===================================================================== #
     # Connexion / déconnexion
     # ===================================================================== #
-    def _check_backend_ready(self, backend: VPNBackend) -> bool:
+    def _maybe_autoconnect(self) -> None:
+        """Connexion automatique demandée par --connect, une fois serveurs et mot de passe prêts."""
+        if not self._autoconnect_id or not self.server_list.source or not self._credentials_checked:
+            return
+        server_id, self._autoconnect_id = self._autoconnect_id, ""
+        if self.busy or self.active:
+            return
+        server = self.server_list.by_id(server_id)
+        if server is None or not server.supports(PROTO_OPENVPN):
+            self.log(f"Connexion automatique impossible : serveur OpenVPN « {server_id} » introuvable.", "warning")
+            return
+        self.protocol_var.set(PROTO_OPENVPN)
+        self._update_protocol_widgets()
+        self._selected_server_id = server.id
+        self._user_picked_server = True
+        self._populate_server_menu()
+        self.log("Droits administrateur obtenus : connexion automatique…")
+        self._on_connect_clicked(server)
+
+    def _check_backend_ready(self, backend: VPNBackend, server: Server | None = None) -> bool:
         reason = backend.unavailable_reason()
         if reason:
             if backend.protocol == PROTO_OPENVPN:
@@ -588,7 +615,7 @@ class App(ctk.CTk):
                     "\n\nRelancer l'application en tant qu'administrateur ?", parent=self,
                 ):
                     self._save_settings()
-                    if system.relaunch_as_admin():
+                    if system.relaunch_as_admin(["--connect", server.id] if server else None):
                         self._quit_without_prompt()
                     else:
                         messagebox.showerror("Élévation impossible",
@@ -611,7 +638,7 @@ class App(ctk.CTk):
                                               "cours de chargement).", parent=self)
             return
         backend = self.backends[protocol]
-        if not self._check_backend_ready(backend):
+        if not self._check_backend_ready(backend, server):
             return
         password = self.password_entry.get().strip()
         if not password:
@@ -936,12 +963,14 @@ def main(argv: list[str] | None = None) -> int:
                                      description=f"{APP_NAME} : client pour les VPN gratuits VPNBook")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     parser.add_argument("--debug", action="store_true", help="journalisation détaillée dans la console")
+    parser.add_argument("--connect", metavar="SERVEUR", default="",
+                        help="se connecter en OpenVPN à ce serveur (ex. fr200) dès le démarrage")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s : %(message)s")
     _set_windows_app_id()
     try:
-        app = App()
+        app = App(autoconnect=args.connect)
     except tk.TclError as exc:
         print(f"Impossible d'ouvrir l'interface graphique : {exc}", file=sys.stderr)
         return 1

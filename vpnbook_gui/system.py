@@ -56,23 +56,39 @@ def is_admin() -> bool:
     return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
-def relaunch_as_admin() -> bool:
+def _without_option(args: list[str], option: str) -> list[str]:
+    """Retire ``option`` et sa valeur d'une liste d'arguments."""
+    result: list[str] = []
+    skip = False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg == option:
+            skip = True
+        elif not arg.startswith(option + "="):
+            result.append(arg)
+    return result
+
+
+def relaunch_as_admin(extra_args: list[str] | None = None) -> bool:
     """Relance l'application avec élévation UAC (Windows uniquement).
 
+    ``extra_args`` (ex. ``["--connect", "fr200"]``) est ajouté à la ligne de commande.
     Retourne True si la nouvelle instance a été lancée ; l'appelant doit alors
     quitter l'instance courante.
     """
     if not IS_WINDOWS:
         return False
+    args = _without_option(sys.argv[1:], "--connect") + list(extra_args or [])
     if getattr(sys, "frozen", False):  # exécutable PyInstaller
         executable = sys.executable
-        params = subprocess.list2cmdline(sys.argv[1:])
+        params = subprocess.list2cmdline(args)
         workdir = str(Path(sys.executable).parent)
     else:
         # pythonw.exe évite d'ouvrir une console pour l'instance élevée
         pythonw = Path(sys.executable).with_name("pythonw.exe")
         executable = str(pythonw if pythonw.exists() else sys.executable)
-        params = subprocess.list2cmdline(["-m", "vpnbook_gui", *sys.argv[1:]])
+        params = subprocess.list2cmdline(["-m", "vpnbook_gui", *args])
         # L'instance élevée démarre dans System32 : on lui donne le dossier du projet
         workdir = str(Path(__file__).resolve().parent.parent)
     try:
